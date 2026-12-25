@@ -1,36 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# stripe-practice
 
-## Getting Started
+ログインした人が商品を購入でき、購入した人だけがプレミアムページを見られるWebアプリです。
+Next.js・Supabase・Stripeの演習として作成しました。
 
-First, run the development server:
+**公開ページ：** https://stripe-practice-rho.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+> 支払いはStripeのサンドボックス（テスト環境）だけを使います。本物のカードは使えず、お金も動きません。
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## できること
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- メールアドレスとパスワードでの新規登録・ログイン・ログアウト
+- ログインした人だけが見られる会員ページ（`/private`）
+- Stripeの支払いページでの購入（1人1回）
+- 購入した人だけが見られるプレミアムページ（`/premium`）
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 使った技術
 
-## Learn More
+| 技術 | 役割 |
+|---|---|
+| Next.js / React / TypeScript | アプリ本体 |
+| Tailwind CSS | デザイン |
+| Supabase | ログイン、購入記録の保存、Realtimeでの通知 |
+| Stripe | 商品と価格の管理、支払いページ、Webhook |
+| Vercel | 公開 |
 
-To learn more about Next.js, take a look at the following resources:
+## 購入の流れ
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. 「購入する」を押すと、アプリがStripeに支払いページを作ってもらう
+2. Stripeのページで支払い、`/success` に戻る
+3. StripeがWebhookで「支払い完了」をアプリに知らせる
+4. アプリが署名を確かめて、Supabaseの `purchases` に記録する
+5. Realtimeで画面に「購入が確認できました」と表示される
+6. `/premium` が見られるようになる
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 安全のための工夫
 
-## Deploy on Vercel
+- `/success` を開いただけでは購入済みにならない。署名を確かめたWebhookの記録だけを使う
+- RLSにより、ログインした人は自分の購入記録を読むことしかできない
+- Supabaseの Secret key は、Webhookの処理の中だけで使う
+- 秘密の鍵は環境変数に入れ、GitHubには載せない
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 主なファイル
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| ファイル | 内容 |
+|---|---|
+| `proxy.ts` | ログインしていない人をログイン画面へ移す |
+| `app/actions.ts` | ログイン、新規登録、ログアウト、購入の処理 |
+| `app/api/stripe/webhook/route.ts` | Stripeからの知らせを受け取り、購入を記録する |
+| `app/success/` | 支払い後に購入を確認するページ |
+| `app/premium/page.tsx` | プレミアムページ |
+| `utils/` | SupabaseとStripeにつなぐ部品 |
+
+## 自分のPCで動かす方法
+
+1. パッケージを入れる
+
+   ```
+   npm install
+   ```
+
+2. いちばん上のフォルダに `.env.local` を作り、次の6つの値を入れる
+
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+   SUPABASE_SECRET_KEY=
+   STRIPE_SECRET_KEY=
+   STRIPE_PRICE_LOOKUP_KEY=premium
+   STRIPE_WEBHOOK_SECRET=
+   ```
+
+3. 起動して http://localhost:3000 を開く
+
+   ```
+   npm run dev
+   ```
+
+Supabaseの `purchases` テーブルと、Stripeの商品（lookup key：`premium`）も必要です。
